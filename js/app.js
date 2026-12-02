@@ -6,12 +6,41 @@ import { setupSeats } from "./seats.js";
 
 const KST = "Asia/Seoul";
 const MEAL_NAMES = { 1: "아침", 2: "점심", 3: "저녁" };
-// 이 시각(분)이 지나면 그 끼니는 끝난 것으로 보고 다음 끼니를 보여 준다
-const MEAL_ENDS = { 1: 8 * 60 + 30, 2: 13 * 60 + 30, 3: 19 * 60 + 30 };
-const SCHOOL_DAY_ENDS = 17 * 60; // 이후에는 홈에 다음 수업일 시간표를 보여 준다
+// 이 시각(분)이 지나면 그 끼니는 끝난 것으로 보고 다음 끼니를 보여 준다 (아래 일과시간표 기준)
+const MEAL_ENDS = { 1: 8 * 60, 2: 13 * 60 + 30, 3: 19 * 60 };
+const SCHOOL_DAY_ENDS = 17 * 60 + 30; // 8교시가 끝나면 홈에 다음 수업일 시간표를 보여 준다
 const ALLERGENS = ["", "난류", "우유", "메밀", "땅콩", "대두", "밀", "고등어", "게", "새우", "돼지고기", "복숭아", "토마토", "아황산류", "호두", "닭고기", "쇠고기", "오징어", "조개류", "잣"];
 const WEEKDAYS = [["A", "월"], ["B", "화"], ["C", "수"], ["D", "목"], ["E", "금"]];
 const MY_GRADE = 2;
+
+// 학교 평일 일과시간표 (1·2·3학년 공통). 교시가 아닌 시간은 이름(label)으로 적는다
+const BELL = [
+  { label: "아침 식사 시간", start: "07:30", end: "08:00" },
+  { label: "아침 조회", start: "08:10", end: "08:30" },
+  { period: 1, start: "08:40", end: "09:30" },
+  { period: 2, start: "09:40", end: "10:30" },
+  { period: 3, start: "10:40", end: "11:30" },
+  { period: 4, start: "11:40", end: "12:30" },
+  { label: "점심시간", start: "12:30", end: "13:30", meal: 2 },
+  { period: 5, start: "13:30", end: "14:20" },
+  { period: 6, start: "14:30", end: "15:20" },
+  { label: "청소 시간", start: "15:20", end: "15:40" },
+  { period: 7, start: "15:40", end: "16:30" },
+  { period: 8, start: "16:40", end: "17:30" },
+  { label: "저녁시간", start: "17:30", end: "19:00", meal: 3 },
+  { label: "자기주도적학습", start: "19:00", end: "20:40" },
+  { label: "간식 시간", start: "20:40", end: "21:00" },
+  { label: "자기주도적학습", start: "21:00", end: "22:30" },
+  { label: "기숙사 이동 시간", start: "22:30", end: "23:00" }
+];
+// 배식 시작 시각. 점심·저녁은 학년마다 다르고 아침은 선착순
+const SERVE_TIMES = {
+  1: "07:30",
+  2: { 1: "12:50", 2: "12:40", 3: "12:30" }[MY_GRADE],
+  3: { 1: "17:50", 2: "17:40", 3: "17:30" }[MY_GRADE]
+};
+// 시험 기간에는 일과가 달라지므로 "지금 몇 교시"를 보여 주지 않는다
+const EXAM = /고사|지필|시험|수능/;
 
 // meal-dg와 같은 주소(origin)라서 같은 키를 쓰면 친구들이 저장해 둔 값이 그대로 이어진다
 const KEYS = {
@@ -49,6 +78,8 @@ function relativeDay(value) {
   return shortDate(value);
 }
 function ddayLabel(value) { const left = daysUntil(value); return left === 0 ? "D-DAY" : `D-${left}`; }
+const toMinutes = time => { const [hour, minute] = time.split(":").map(Number); return hour * 60 + minute; };
+const clock = time => time.replace(/^0/, ""); // "08:40" → "8:40"
 
 /* ---------- 상태 ---------- */
 const state = {
@@ -142,7 +173,7 @@ function renderHomeMeal() {
   }
   const waiting = findMeals(myFavorites()).filter(result => result.meal !== meal).slice(0, 2)
     .map(result => `<a class="fav-line" href="#meals" data-meal-date="${result.meal.date}"><b class="star">★</b>${esc(relativeDay(result.meal.date))} ${MEAL_NAMES[result.meal.type]}에 <strong>${esc(result.dishes.join(", "))}</strong></a>`).join("");
-  card.innerHTML = `<div class="card-head"><h2>${esc(relativeDay(meal.date))} ${MEAL_NAMES[meal.type]}<span class="tag accent">다음 급식</span>${manualTag(meal)}</h2><a class="card-link" href="#meals" data-meal-date="${meal.date}">전체 보기</a></div>${dishListHTML(meal)}${mealMetaHTML(meal)}${waiting}`;
+  card.innerHTML = `<div class="card-head"><h2>${esc(relativeDay(meal.date))} ${MEAL_NAMES[meal.type]}<span class="tag accent">다음 급식</span>${serveTag(meal)}${manualTag(meal)}</h2><a class="card-link" href="#meals" data-meal-date="${meal.date}">전체 보기</a></div>${dishListHTML(meal)}${mealMetaHTML(meal)}${waiting}`;
 }
 function renderMeals() {
   const date = state.mealDate;
@@ -167,7 +198,7 @@ function renderMeals() {
         const meal = getMeal(date, type);
         if (!meal) return `<article class="card meal-card none"><div class="card-head"><h2>${MEAL_NAMES[type]}</h2></div><p class="muted">없음</p></article>`;
         const isNext = upcoming === meal && date === today;
-        return `<article class="card meal-card ${isNext ? "now" : ""}"><div class="card-head"><h2>${MEAL_NAMES[type]}${isNext ? '<span class="tag accent">다음 급식</span>' : ""}</h2>${manualTag(meal)}</div>${dishListHTML(meal)}${mealMetaHTML(meal)}</article>`;
+        return `<article class="card meal-card ${isNext ? "now" : ""}"><div class="card-head"><h2>${MEAL_NAMES[type]}${isNext ? '<span class="tag accent">다음 급식</span>' : ""}${serveTag(meal)}</h2>${manualTag(meal)}</div>${dishListHTML(meal)}${mealMetaHTML(meal)}</article>`;
       }).join("")
     : '<p class="placeholder">이 날은 등록된 급식이 없습니다.</p>';
 
@@ -332,6 +363,53 @@ function upcomingSchoolDay() {
   for (let i = 0; i < 21; i++, date = shift(date, 1)) if (isSchoolDay(date)) return date;
   return null;
 }
+/* ---------- 일과시간표: 지금 몇 교시인지 ---------- */
+// 그 날 일과표대로 수업하는지 (수업일이고 시험 날이 아님)
+function followsBell(date) {
+  return isSchoolDay(date) && !state.events.some(item => item.date === date && EXAM.test(item.title));
+}
+// 일과표 한 칸의 이름. 교시에는 그 날 내 과목을 붙인다 (선택 과목을 아직 안 골랐으면 교시만)
+function slotName(slot, date) {
+  if (!slot.period) return slot.label;
+  const day = parseISO(date).getDay();
+  const lesson = day >= 1 && day <= 5 ? lessonAt(WEEKDAYS[day - 1][0], slot.period) : null;
+  return lesson?.subject ? `${slot.period}교시 ${lesson.subject}` : `${slot.period}교시`;
+}
+// 홈 칠판에 쓸 지금 상황: { headline, next }. 일과가 없는 날·시간이면 null
+function bellStatus() {
+  const today = todayISO();
+  if (!followsBell(today)) return null;
+  const minutes = nowMinutes();
+  const now = BELL.find(slot => toMinutes(slot.start) <= minutes && minutes < toMinutes(slot.end));
+  const next = BELL.find(slot => toMinutes(slot.start) > minutes);
+  const first = BELL.find(slot => slot.period === 1);
+  if (minutes < toMinutes(BELL[0].start)) return { headline: null, next: `아침 식사는 ${clock(BELL[0].start)}부터, 1교시는 ${clock(first.start)}에 시작해요` };
+  if (!now && !next) return null; // 오늘 일과가 모두 끝남
+  const upcoming = next ? `다음은 ${slotName(next, today)}, ${clock(next.start)}에 시작해요` : "";
+  if (!now) return { headline: "지금은 쉬는 시간", next: upcoming };
+  if (now.period) return { headline: `지금은 ${slotName(now, today)}`, next: `${clock(now.end)}에 끝나요.${next ? ` 다음은 ${slotName(next, today)}` : ""}` };
+  const serve = now.meal ? `${MY_GRADE}학년 배식은 ${clock(SERVE_TIMES[now.meal])}부터예요. ` : "";
+  return { headline: `지금은 ${now.label}`, next: next ? serve + upcoming : `${serve}${clock(now.end)}까지예요` };
+}
+// 그 날 시간표의 교시가 끝났는지("past"), 지금인지("now"). 오늘이 아니면 ""
+function periodClock(date) {
+  const active = date === todayISO() && followsBell(date);
+  const minutes = nowMinutes();
+  return period => {
+    const slot = active && BELL.find(item => item.period === period);
+    if (!slot) return "";
+    if (minutes >= toMinutes(slot.end)) return "past";
+    return minutes >= toMinutes(slot.start) ? "now" : "";
+  };
+}
+const bellOf = period => BELL.find(item => item.period === period);
+// 수업일에는 우리 학년 배식 시각을 급식 옆에 같이 보여 준다
+function serveTag(meal) {
+  if (!SERVE_TIMES[meal.type] || !isSchoolDay(meal.date)) return "";
+  const text = meal.type === 1 ? `${clock(BELL[0].start)}~${clock(BELL[0].end)}` : `${clock(SERVE_TIMES[meal.type])} 배식`;
+  return `<span class="tag">${text}</span>`;
+}
+
 function studentFormHTML() {
   return `<form class="inline-form student-form"><input class="student-number" inputmode="numeric" maxlength="4" placeholder="내 번호 (예: 8)" aria-label="번호 또는 학번"><button class="button primary" type="submit">불러오기</button></form><p class="status-text student-status" aria-live="polite"></p>`;
 }
@@ -345,13 +423,16 @@ function renderHomeTimetable() {
     return;
   }
   const [letter] = WEEKDAYS[parseISO(date).getDay() - 1];
+  const when = periodClock(date);
+  // 끝난 교시는 흐리게, 지금 교시는 칠판에 동그라미
+  const mark = period => { const phase = when(period); return phase ? ` class="${phase}"${phase === "now" ? ' aria-current="time"' : ""}` : ""; };
   const rows = [];
   for (let period = 1; period <= periodCount(); period++) {
     const lesson = lessonAt(letter, period);
     if (!lesson) continue;
     rows.push(lesson.open
-      ? `<li><span class="no">${period}</span><span class="open">${esc(lesson.open)}</span></li>`
-      : `<li><span class="no">${period}</span><strong>${esc(lesson.subject)}</strong><span class="teacher">${esc(lesson.teacher)}</span></li>`);
+      ? `<li${mark(period)}><span class="no">${period}</span><span class="open">${esc(lesson.open)}</span></li>`
+      : `<li${mark(period)}><span class="no">${period}</span><strong>${esc(lesson.subject)}</strong><span class="teacher">${esc(lesson.teacher)}</span></li>`);
   }
   const title = daysUntil(date) <= 2 ? `${relativeDay(date)} 시간표` : `${shortDate(date)} 시간표`;
   const hint = hasPicks() ? "" : `<div class="hint">번호를 넣으면 ‘선택 A’ 같은 칸이 내 과목으로 바뀌어요.${studentFormHTML()}</div>`;
@@ -365,13 +446,18 @@ function renderTimetable() {
   }
   $("timetableTitle").textContent = `${table.grade}학년 ${table.class}반 시간표`;
   const todayIndex = parseISO(todayISO()).getDay() - 1;
+  const when = periodClock(todayISO());
   const today = index => index === todayIndex ? "col-today" : "";
+  // 지금 수업 중인 칸 (오늘 열, 일과표대로 수업하는 날만)
+  const nowAttr = (index, period) => index === todayIndex && when(period) === "now" ? ' data-now aria-current="time"' : "";
+  const bellCell = period => { const slot = bellOf(period); return slot ? `<span class="bell"><time>${clock(slot.start)}</time><time>${clock(slot.end)}</time></span>` : ""; };
   $("timetableHead").innerHTML = `<tr><th></th>${WEEKDAYS.map(([, name], index) => `<th class="${today(index)}"><strong>${name}</strong></th>`).join("")}</tr>`;
-  $("timetableBody").innerHTML = Array.from({ length: periodCount() }, (_, i) => i + 1).map(period => `<tr><th>${period}</th>${WEEKDAYS.map(([letter], index) => {
+  $("timetableBody").innerHTML = Array.from({ length: periodCount() }, (_, i) => i + 1).map(period => `<tr><th scope="row">${period}${bellCell(period)}</th>${WEEKDAYS.map(([letter], index) => {
     const lesson = lessonAt(letter, period);
-    if (!lesson) return `<td class="${today(index)}"></td>`;
-    if (lesson.open) return `<td class="open ${today(index)}">${esc(lesson.open)}</td>`;
-    return `<td class="${lesson.elective ? "elective" : ""} ${today(index)}"><strong>${esc(lesson.subject)}</strong><span>${esc(lesson.teacher)}</span></td>`;
+    const now = nowAttr(index, period);
+    if (!lesson) return `<td class="${today(index)}"${now}></td>`;
+    if (lesson.open) return `<td class="open ${today(index)}"${now}>${esc(lesson.open)}</td>`;
+    return `<td class="${lesson.elective ? "elective" : ""} ${today(index)}"${now}><strong>${esc(lesson.subject)}</strong><span>${esc(lesson.teacher)}</span></td>`;
   }).join("")}</tr>`).join("");
 
   const picks = getPicks();
@@ -394,6 +480,7 @@ function applyStudentNumber(form) {
   localStorage.setItem(KEYS.student, number); // meal-dg와 같은 형식(따옴표 없는 문자열)
   renderTimetable();
   renderHomeTimetable();
+  renderHero(); // 칠판의 "지금은 ○교시 과목"도 내 과목으로
   document.querySelectorAll(".student-status").forEach(element => { element.textContent = `${number} 시간표를 이 기기에 저장했어요.`; });
 }
 function setupTimetable() {
@@ -411,6 +498,7 @@ function setupTimetable() {
     save(KEYS.electives, picks);
     renderTimetable();
     renderHomeTimetable();
+    renderHero();
   });
 }
 async function loadTimetable() {
@@ -423,6 +511,7 @@ async function loadTimetable() {
   }
   renderTimetable();
   renderHomeTimetable();
+  renderHero(); // 지금 교시에 과목 이름을 붙인다
 }
 
 /* ---------- 일정 (나이스 학사일정 + 학교 구글 캘린더) ---------- */
@@ -453,7 +542,8 @@ async function loadEvents() {
   if (calendar.status === "rejected") console.warn("[2-3] 학교 캘린더 로딩 실패:", calendar.reason);
   state.events = events.sort((a, b) => a.date.localeCompare(b.date));
   state.holidays = new Set(events.filter(item => item.holiday).map(item => item.date));
-  renderHero(); renderDdays(); renderUpcoming(); renderCalendar(); renderHomeTimetable();
+  // 쉬는 날·시험 날을 알게 됐으니 "지금 몇 교시" 표시도 다시 맞춘다
+  renderHero(); renderDdays(); renderUpcoming(); renderCalendar(); renderHomeTimetable(); renderTimetable();
 }
 async function loadSupervisors() {
   try {
@@ -475,7 +565,14 @@ function eventStarts() {
 /* ---------- 홈: 인사 · D-day · 다가오는 일정 ---------- */
 function renderHero() {
   const today = todayISO();
-  $("homeDate").textContent = fmt(today, { month: "long", day: "numeric", weekday: "long" });
+  const date = fmt(today, { month: "long", day: "numeric", weekday: "long" });
+  // 수업하는 날에는 칠판 큰 글씨가 "지금은 2교시 ○○", 아니면 날짜
+  const status = bellStatus();
+  $("homeDay").textContent = date;
+  $("homeDay").hidden = !status?.headline;
+  $("homeHeadline").textContent = status?.headline || date;
+  $("homeNext").textContent = status?.next || "";
+  $("homeNext").hidden = !status?.next;
   const name = supervisorOf(today);
   $("homeSupervisor").hidden = !name;
   $("homeSupervisor").innerHTML = name ? `오늘 ${MY_GRADE}학년 자습 감독 <strong>${esc(name)}</strong> 선생님` : "";
@@ -984,15 +1081,21 @@ function start() {
   loadSupervisors();
   initFirebase();
 
-  // 켜 둔 채로 날짜·끼니가 바뀌어도 홈이 맞게 보이도록
+  // 켜 둔 채로 날짜·끼니·교시가 바뀌어도 화면이 맞게 보이도록
   let lastDay = todayISO();
   const refresh = () => {
     if (document.hidden) return;
     if (todayISO() !== lastDay) return location.reload();
-    renderHomeMeal(); renderHomeTimetable();
+    renderHero(); renderHomeMeal();
+    // 번호를 입력하거나 선택 과목을 고르는 중이면 그 부분은 다시 그리지 않는다
+    if (!$("homeTimetable").contains(document.activeElement)) renderHomeTimetable();
+    if (!$("page-timetable").contains(document.activeElement)) renderTimetable();
   };
   document.addEventListener("visibilitychange", refresh);
-  setInterval(refresh, 5 * 60 * 1000);
+  // 교시가 바뀌는 순간 바로 보이도록 매 분 0초에 맞춰 다시 그린다
+  const untilNextMinute = () => 60000 - (Date.now() % 60000) + 200;
+  const everyMinute = () => { refresh(); setTimeout(everyMinute, untilNextMinute()); };
+  setTimeout(everyMinute, untilNextMinute());
 }
 
 start();
