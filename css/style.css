@@ -267,6 +267,16 @@ textarea { resize: vertical; line-height: 1.5; }
 .paper .star { color: #a97800; }
 .paper :focus-visible { outline-color: var(--print-accent); }
 
+/* 앱으로 설치 안내: 홈 화면에 생길 칠판 아이콘을 그대로 보여 준다 */
+.install-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; margin-bottom: 20px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.install-icon { flex: none; width: 48px; height: 48px; }
+.install-text { flex: 1 1 200px; min-width: 0; }
+.install-text h2 { font-size: 1rem; }
+.install-text p { margin-top: 2px; font-size: .9rem; color: var(--muted); }
+.install-text strong { color: var(--ink); font-weight: 650; }
+.install-text svg { width: 1.15em; height: 1.15em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.install-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
 /* 칠판 아래 */
 .home-below { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "todo upcoming" "notices upcoming"; gap: 20px; align-items: start; }
 #homeTodo { grid-area: todo; }

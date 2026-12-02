@@ -1,16 +1,28 @@
 {
+  "id": "./",
   "name": "2학년 3반 · 논산대건고",
   "short_name": "2-3",
-  "description": "논산대건고등학교 2학년 3반 급식, 시간표, 일정, 공지",
+  "description": "논산대건고등학교 2학년 3반 급식, 시간표, 일정, 공지. 지금 몇 교시인지와 다음 급식을 칠판에서 바로 볼 수 있어요.",
   "lang": "ko",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f2f4f3",
   "theme_color": "#f2f4f3",
+  "categories": ["education", "food", "productivity"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "급식 보기", "short_name": "급식", "url": "./#meals", "icons": [{ "src": "icons/shortcut-meals.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "시간표 보기", "short_name": "시간표", "url": "./#timetable", "icons": [{ "src": "icons/shortcut-timetable.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "일정 보기", "short_name": "일정", "url": "./#calendar", "icons": [{ "src": "icons/shortcut-calendar.png", "sizes": "96x96", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    { "src": "screenshots/home-wide.webp", "sizes": "1366x768", "type": "image/webp", "form_factor": "wide", "label": "크롬북 홈: 지금 교시와 다음 급식이 칠판에 보여요" },
+    { "src": "screenshots/home-narrow.webp", "sizes": "780x1688", "type": "image/webp", "form_factor": "narrow", "label": "휴대폰 홈: 점심시간과 오늘 급식표" }
   ]
 }

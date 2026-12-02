@@ -3,6 +3,7 @@
 import { $, esc, load, save, toast } from "./util.js";
 import { setupTools, suggestClassSize } from "./tools.js";
 import { setupSeats } from "./seats.js";
+import { setupInstall } from "./install.js";
 
 const KST = "Asia/Seoul";
 const MEAL_NAMES = { 1: "아침", 2: "점심", 3: "저녁" };
@@ -1028,29 +1029,13 @@ function setupManualMeals() {
   });
 }
 
-/* ---------- 테마 · 앱 설치 ---------- */
+/* ---------- 테마 (앱 설치는 install.js) ---------- */
 function setupTheme() {
   $("themeToggle").addEventListener("click", () => {
     const root = document.documentElement;
     const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     root.dataset.theme = dark ? "light" : "dark";
     try { localStorage.setItem(KEYS.theme, root.dataset.theme); } catch { /* 무시 */ }
-  });
-}
-function setupInstall() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(error => console.warn("[2-3] 서비스 워커 등록 실패:", error));
-  let prompt = null;
-  window.addEventListener("beforeinstallprompt", event => {
-    event.preventDefault();
-    prompt = event;
-    $("installButton").hidden = false;
-  });
-  $("installButton").addEventListener("click", async () => {
-    if (!prompt) return;
-    prompt.prompt();
-    await prompt.userChoice;
-    prompt = null;
-    $("installButton").hidden = true;
   });
 }
 
