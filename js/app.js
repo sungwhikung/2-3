@@ -510,6 +510,7 @@ function renderDdays() {
 function setupDdays() {
   $("ddayToggle").addEventListener("click", () => {
     $("ddayForm").hidden = !$("ddayForm").hidden;
+    $("ddayToggle").setAttribute("aria-expanded", String(!$("ddayForm").hidden));
     if (!$("ddayForm").hidden) $("ddayTitle").focus();
   });
   $("ddayForm").addEventListener("submit", event => {
@@ -520,6 +521,7 @@ function setupDdays() {
     save(KEYS.ddays, [...getMyDdays(), { title, date }]);
     event.target.reset();
     $("ddayForm").hidden = true;
+    $("ddayToggle").setAttribute("aria-expanded", "false");
     renderDdays();
   });
   $("ddayList").addEventListener("click", event => {

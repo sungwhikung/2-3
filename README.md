@@ -30,7 +30,7 @@
 | `js/tools.js` | 도구 탭 (뽑기·조 나누기) |
 | `js/seats.js` | 도구 탭의 자리 바꾸기 |
 | `js/util.js` | 공통 함수 (저장, 안내 메시지 등) |
-| `css/style.css` | 디자인 (맨 위 변수로 색 변경, 다크 모드 포함) |
+| `css/style.css` | "우리 반 칠판" 디자인 (맨 위 변수로 색 변경, 다크 모드 포함). 홈 맨 위는 칠판, 각 탭 제목은 작은 칠판이고 분필 글씨는 나눔손글씨 펜 |
 | `data/*.json` | 급식·학사일정·학교 캘린더·자습 감독·시간표 |
 | `scripts/` | `data/` 를 만드는 스크립트 (GitHub Actions가 실행) |
 | `firestore.rules` | 공지용 Firestore 보안 규칙 |

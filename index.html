@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="논산대건고등학교 2학년 3반 급식, 시간표, 일정, 공지">
-  <meta name="theme-color" content="#f5f4ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f2f4f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1411" media="(prefers-color-scheme: dark)">
   <title>2학년 3반 · 논산대건고</title>
   <script>
     try { const t = localStorage.getItem("class23Theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
   </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <!-- 칠판 분필 글씨 (홈 칠판과 각 탭 제목에만 쓴다) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/nanum-pen-script@5.2.7/index.css">
   <link rel="stylesheet" href="./css/style.css">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
@@ -51,27 +53,35 @@
   </header>
 
   <main class="container">
-    <!-- 홈 -->
+    <!-- 홈: 우리 반 칠판 (날짜·D-day·자습 감독·시간표는 분필로, 급식표는 자석으로 붙인 종이) -->
     <section id="page-home" class="page" data-page="home">
-      <div class="hero">
-        <p class="eyebrow" id="homeGreeting">2학년 3반</p>
-        <h1 id="homeDate">—</h1>
-        <p class="hero-line" id="homeSupervisor" hidden></p>
-        <p class="hero-line" id="homeVacation" hidden></p>
-        <div class="dday-bar">
-          <div id="ddayList" class="chips"></div>
-          <button class="text-button" id="ddayToggle" type="button">+ D-day</button>
+      <div class="board-wrap">
+        <div class="board">
+          <div class="board-top">
+            <div class="board-date">
+              <h1 id="homeDate">—</h1>
+              <p class="board-line" id="homeSupervisor" hidden></p>
+              <p class="board-line" id="homeVacation" hidden></p>
+            </div>
+            <div class="board-dday">
+              <div id="ddayList" class="dday-list"></div>
+              <button class="chalk-button" id="ddayToggle" type="button" aria-expanded="false" aria-controls="ddayForm">D-day 추가</button>
+              <form id="ddayForm" class="inline-form" hidden>
+                <input id="ddayTitle" maxlength="20" placeholder="이름 (예: 기말고사)" aria-label="D-day 이름" required>
+                <input id="ddayDate" type="date" aria-label="날짜" required>
+                <button class="button primary" type="submit">추가</button>
+              </form>
+            </div>
+          </div>
+          <div class="board-body">
+            <article class="board-timetable" id="homeTimetable"><p class="placeholder">시간표를 불러오는 중…</p></article>
+            <article class="paper" id="homeMeal"><p class="placeholder">급식을 불러오는 중…</p></article>
+          </div>
         </div>
-        <form id="ddayForm" class="inline-form" hidden>
-          <input id="ddayTitle" maxlength="20" placeholder="이름 (예: 기말고사)" aria-label="D-day 이름" required>
-          <input id="ddayDate" type="date" aria-label="날짜" required>
-          <button class="button primary" type="submit">추가</button>
-        </form>
+        <div class="board-ledge" aria-hidden="true"><i class="chalk-stick"></i><i class="chalk-stick yellow"></i><i class="eraser"></i></div>
       </div>
 
-      <div class="home-grid">
-        <article class="card" id="homeMeal"><p class="placeholder">급식을 불러오는 중…</p></article>
-        <article class="card" id="homeTimetable"><p class="placeholder">시간표를 불러오는 중…</p></article>
+      <div class="home-below">
         <article class="card" id="homeTodo">
           <div class="card-head"><h2>할 일</h2><span class="tag">이 기기에만 저장</span></div>
           <ul id="todoList" class="todo-list"></ul>
