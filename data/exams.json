@@ -1,0 +1,54 @@
+{
+ "title": "2회고사",
+ "term": "2026학년도 2학기",
+ "grade": 2,
+ "note": "모든 자습은 학년 자습실에서 진행. common = 모두 보는 과목(우리 반 교실). 선택과목 이름은 timetable.json의 groups와 같게 적는다.",
+ "days": [
+  {
+   "date": "2026-12-08",
+   "periods": [
+    { "period": 1, "enter": "08:20", "start": "08:40", "end": "09:30", "subjects": [{ "name": "문학", "common": true }] },
+    { "period": 2, "enter": "09:55", "start": "10:10", "end": "11:00", "subjects": [
+     { "name": "동아시아역사기행", "room": "J301" },
+     { "name": "세포와물질대사", "room": "J302" },
+     { "name": "소프트웨어와생활", "room": "2-6" }
+    ] },
+    { "period": 3, "enter": "11:25", "start": "11:40", "end": "12:30", "subjects": [
+     { "name": "지구과학", "room": "J301" },
+     { "name": "지구시스템과학", "room": "2-6" },
+     { "name": "매체의사소통", "room": "J302" }
+    ] }
+   ]
+  },
+  {
+   "date": "2026-12-09",
+   "periods": [
+    { "period": 1, "enter": "08:20", "start": "08:40", "end": "09:30", "subjects": [{ "name": "물질과에너지", "room": "2-5~2-8, J302" }] },
+    { "period": 2, "enter": "09:55", "start": "10:10", "end": "11:00", "subjects": [{ "name": "사회와문화", "room": "J301, J302" }] },
+    { "period": 3, "enter": "11:15", "start": "11:30", "end": "12:30", "subjects": [{ "name": "기하", "room": "2-1~2-3, 2-5, 2-7~2-8" }] }
+   ]
+  },
+  {
+   "date": "2026-12-10",
+   "periods": [
+    { "period": 1, "enter": "08:20", "start": "08:40", "end": "09:30", "subjects": [{ "name": "영어Ⅱ", "common": true }] },
+    { "period": 2, "enter": "09:55", "start": "10:10", "end": "11:00", "subjects": [] },
+    { "period": 3, "enter": "11:25", "start": "11:40", "end": "12:30", "subjects": [
+     { "name": "역학과에너지", "room": "2-5~2-7, J301~J302" },
+     { "name": "윤리와사상", "room": "2-4, 2-8" }
+    ] }
+   ]
+  },
+  {
+   "date": "2026-12-11",
+   "periods": [
+    { "period": 1, "enter": "08:20", "start": "08:40", "end": "09:30", "subjects": [
+     { "name": "법과사회", "room": "J301, J302" },
+     { "name": "생명과학", "room": "2-6" }
+    ] },
+    { "period": 2, "enter": "09:55", "start": "10:10", "end": "11:00", "subjects": [{ "name": "심화영어", "room": "J302" }] },
+    { "period": 3, "enter": "11:15", "start": "11:30", "end": "12:30", "subjects": [{ "name": "미적분Ⅰ", "common": true }] }
+   ]
+  }
+ ]
+}

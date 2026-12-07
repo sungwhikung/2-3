@@ -64,6 +64,7 @@
               <p class="board-day" id="homeDay" hidden></p>
               <h1 id="homeHeadline">—</h1>
               <p class="board-line board-next" id="homeNext" hidden></p>
+              <p class="board-line" id="homeExam" hidden></p>
               <p class="board-line" id="homeSupervisor" hidden></p>
               <p class="board-line" id="homeVacation" hidden></p>
             </div>
@@ -147,6 +148,11 @@
     <!-- 시간표 -->
     <section id="page-timetable" class="page" data-page="timetable" hidden>
       <div class="page-head"><h1 id="timetableTitle">시간표</h1></div>
+      <section class="panel exam-panel" id="examPanel" aria-labelledby="examTitle" hidden>
+        <div class="card-head"><h2 id="examTitle">시험 시간표</h2><span class="tag accent">시험 기간</span></div>
+        <p class="muted" id="examHint"></p>
+        <div class="table-wrap"><table class="time-table exam-table"><thead id="examHead"></thead><tbody id="examBody"></tbody></table></div>
+      </section>
       <div class="table-wrap"><table class="time-table"><thead id="timetableHead"></thead><tbody id="timetableBody"></tbody></table></div>
 
       <div class="panel">

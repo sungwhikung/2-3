@@ -242,6 +242,15 @@ textarea { resize: vertical; line-height: 1.5; }
 .board-timetable .period-list li.past strong, .board-timetable .period-list li.past .open { color: var(--chalk-dim); }
 .board-timetable .period-list li.now .no { color: var(--chalk-yellow); }
 .board-timetable .period-list li.now strong, .board-timetable .period-list li.now .open { justify-self: start; margin: -3px 0 -5px -14px; padding: 1px 14px 4px; border: 2.5px solid var(--chalk-yellow); border-radius: 50%; color: var(--chalk-yellow); transform: rotate(-2deg); }
+/* 시험 날: 교시마다 과목 · 시험 장소 · 입실 시각 */
+.board-timetable .period-list.exam-list { columns: 1; max-width: 640px; }
+.board-timetable .period-list li.exam { grid-template-columns: 24px minmax(0, 1fr); align-items: start; padding: 10px 0; }
+.board-timetable .exam-body { display: grid; gap: 4px; min-width: 0; }
+.board-timetable .exam-body p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.board-timetable .exam-body .teacher { white-space: normal; font-size: .85rem; }
+.board-timetable .exam-time { font-size: .85rem; color: var(--chalk-dim); font-variant-numeric: tabular-nums; }
+.board-timetable .period-list li.exam.now .exam-time { color: var(--chalk-yellow); }
+.board-timetable .period-list li.exam.now strong { margin: -3px 0 -5px -14px; }
 /* 번호를 넣으라는 안내는 칠판에 붙인 포스트잇 */
 .board-timetable .hint { max-width: 440px; margin-top: 22px; padding: 16px 18px; background: var(--note); color: var(--note-ink); border-radius: 2px; transform: rotate(.6deg); box-shadow: 0 10px 18px rgba(0, 0, 0, .28); font-size: .9rem; }
 .board-timetable .hint input { background: #ffffff; border-color: rgba(59, 50, 32, .28); color: var(--note-ink); color-scheme: light; }
@@ -566,3 +575,20 @@ th.pick:hover strong { text-decoration: underline; text-underline-offset: 3px; }
   .tool-form .button { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* 시간표 탭의 시험 기간 표 */
+.exam-panel { margin: 0 0 20px; }
+.exam-panel .table-wrap { margin-top: 12px; box-shadow: none; }
+.exam-table { table-layout: fixed; min-width: 0; }
+.exam-table th:first-child { width: 72px; }
+.exam-table td { height: auto; padding: 10px 4px; vertical-align: top; }
+.exam-table td strong + span { margin-bottom: 4px; }
+.exam-table td small { display: block; margin-top: 2px; font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.exam-table .exam-free { display: block; color: var(--muted); font-size: .85rem; }
+.exam-table tr.col-today > * { background: var(--accent-soft); }
+.exam-table tr.exam-done > * { opacity: .5; }
+@media (max-width: 720px) {
+  .exam-table th:first-child { width: 48px; font-size: .72rem; }
+  .exam-table td { padding: 8px 2px; }
+  .exam-table td span { font-size: .66rem; }
+}

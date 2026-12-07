@@ -84,6 +84,7 @@ const clock = time => time.replace(/^0/, ""); // "08:40" → "8:40"
 
 /* ---------- 상태 ---------- */
 const state = {
+  exams: null,           // data/exams.json (시험 시간표)
   meals: new Map(),      // 화면에 보이는 급식 (아래 둘을 합친 것)
   neisMeals: new Map(),  // data/meals.json (나이스)
   manualMeals: new Map(), // Firestore manualMeals (관리자가 직접 입력)
@@ -364,6 +365,107 @@ function upcomingSchoolDay() {
   for (let i = 0; i < 21; i++, date = shift(date, 1)) if (isSchoolDay(date)) return date;
   return null;
 }
+/* ---------- 시험 시간표 (data/exams.json) ---------- */
+const examDay = date => state.exams?.days.find(day => day.date === date) || null;
+const examDayNumber = date => state.exams.days.findIndex(day => day.date === date) + 1;
+// 그 교시에 내가 보는 시험. 선택 과목을 아직 안 골랐으면 그 교시의 시험 전부
+function myExams(period) {
+  const picks = new Set(Object.values(getPicks()));
+  return period.subjects.filter(subject => subject.common || !hasPicks() || picks.has(subject.name));
+}
+const examRoom = subject => subject.common ? "우리 반 교실" : subject.room || "";
+const examLabel = period => myExams(period).map(subject => subject.name).join(" · ") || "자습";
+// 그 날 내가 보는 과목 이름들 (선택 과목을 안 골랐으면 공통 과목 + "선택과목")
+function examNames(day) {
+  const names = [...new Set(day.periods.flatMap(period => myExams(period).filter(subject => subject.common || hasPicks()).map(subject => subject.name)))];
+  if (!hasPicks() && day.periods.some(period => period.subjects.some(subject => !subject.common))) names.push("선택과목");
+  return names.join(" · ") || "내 시험 없음 (자습)";
+}
+// 그 교시가 끝났는지("past"), 시험 중인지("now"), 입실 시간인지("enter"). 오늘이 아니면 ""
+function examPhase(date, period) {
+  if (date !== todayISO()) return "";
+  const minutes = nowMinutes();
+  if (minutes >= toMinutes(period.end)) return "past";
+  if (minutes >= toMinutes(period.start)) return "now";
+  return minutes >= toMinutes(period.enter) ? "enter" : "";
+}
+const examOver = day => nowMinutes() >= toMinutes(day.periods[day.periods.length - 1].end);
+// 시험 날 칠판 큰 글씨: { headline, next }. 시험 날이 아니면 null
+function examStatus() {
+  const today = todayISO();
+  const day = examDay(today);
+  if (!day) return null;
+  const minutes = nowMinutes();
+  const first = day.periods[0];
+  const current = day.periods.find(period => minutes >= toMinutes(period.enter) && minutes < toMinutes(period.end));
+  const next = day.periods.find(period => toMinutes(period.enter) > minutes);
+  const nextText = next ? `다음은 ${next.period}교시 ${examLabel(next)}, ${clock(next.enter)} 입실` : "";
+  const roomOf = period => { const mine = myExams(period); return mine.length === 1 ? ` (${examRoom(mine[0])})` : ""; };
+  if (minutes < toMinutes(first.enter)) {
+    return { headline: `${state.exams.title} ${examDayNumber(today)}일차`, next: `1교시 ${examLabel(first)}${roomOf(first)}, ${clock(first.enter)}까지 입실해요` };
+  }
+  if (current) {
+    if (!myExams(current).length) return { headline: `지금은 ${current.period}교시 자습`, next: `${clock(current.end)}까지 학년 자습실이에요.${next ? ` ${nextText}` : ""}` };
+    if (minutes < toMinutes(current.start)) return { headline: `지금은 ${current.period}교시 입실 시간`, next: `${examLabel(current)}${roomOf(current)} 시험이 ${clock(current.start)}에 시작해요` };
+    return { headline: `지금은 ${current.period}교시 ${examLabel(current)} 시험`, next: `${clock(current.end)}에 끝나요.${next ? ` ${nextText}` : ""}` };
+  }
+  if (next) return { headline: "지금은 쉬는 시간", next: nextText };
+  const tomorrow = state.exams.days.find(item => item.date > today);
+  return tomorrow
+    ? { headline: `${examDayNumber(today)}일차 시험 끝!`, next: `${relativeDay(tomorrow.date)}은 ${examNames(tomorrow)}` }
+    : { headline: `${state.exams.title} 끝! 수고했어요`, next: "" };
+}
+// 시험 날 홈 칠판의 시간표 자리
+function examTimetableHTML(date, link) {
+  const day = examDay(date);
+  const rows = day.periods.map(period => {
+    const phase = examPhase(date, period);
+    const mark = phase ? ` class="exam ${phase === "enter" ? "now" : phase}"${phase === "past" ? "" : ' aria-current="time"'}` : ' class="exam"';
+    const mine = myExams(period);
+    const subjects = mine.length
+      ? mine.map(subject => `<p><strong>${esc(subject.name)}</strong><span class="teacher">${esc(examRoom(subject))}</span></p>`).join("")
+      : '<p><span class="open">자습</span><span class="teacher">학년 자습실</span></p>';
+    return `<li${mark}><span class="no">${period.period}</span><div class="exam-body">${subjects}<span class="exam-time">${clock(period.enter)} 입실 · ${clock(period.start)}~${clock(period.end)}</span></div></li>`;
+  }).join("");
+  const name = `${state.exams.title} ${examDayNumber(date)}일차`;
+  const title = daysUntil(date) <= 2 ? `${relativeDay(date)} ${name}` : `${shortDate(date)} ${name}`;
+  const hint = hasPicks() ? "" : `<div class="hint">번호를 넣으면 내가 보는 선택과목 시험만 남아요.${studentFormHTML()}</div>`;
+  return `<div class="card-head"><h2>${esc(title)}</h2>${link}</div><ol class="period-list exam-list">${rows}</ol>${hint}`;
+}
+// 시간표 탭 위쪽의 시험 기간 표 (시험 3주 전부터 마지막 날까지)
+function renderExamPanel() {
+  const panel = $("examPanel");
+  const days = state.exams?.days || [];
+  const today = todayISO();
+  const active = days.length && today >= shift(days[0].date, -21) && today <= days[days.length - 1].date;
+  panel.hidden = !active;
+  if (!active) return;
+  $("examTitle").textContent = `${state.exams.term} ${state.exams.title} 시험 시간표`;
+  $("examHint").textContent = hasPicks() ? "내 선택 과목 기준이에요. 자습은 학년 자습실에서 해요." : "번호를 넣으면 내가 보는 선택과목만 남아요. 지금은 모든 시험이 보여요.";
+  const periods = [...new Set(days.flatMap(day => day.periods.map(period => period.period)))].sort();
+  $("examHead").innerHTML = `<tr><th></th>${periods.map(number => `<th><strong>${number}교시</strong></th>`).join("")}</tr>`;
+  $("examBody").innerHTML = days.map(day => {
+    const rowClass = day.date === today ? "col-today" : day.date < today ? "exam-done" : "";
+    return `<tr class="${rowClass}"><th scope="row">${esc(shortDate(day.date))}</th>${periods.map(number => {
+      const period = day.periods.find(item => item.period === number);
+      if (!period) return "<td></td>";
+      const mine = myExams(period);
+      const now = day.date === today && ["now", "enter"].includes(examPhase(day.date, period)) ? ' data-now aria-current="time"' : "";
+      const body = mine.length ? mine.map(subject => `<strong>${esc(subject.name)}</strong><span>${esc(examRoom(subject))}</span>`).join("") : '<span class="exam-free">자습</span>';
+      return `<td${now}>${body}<small>${clock(period.start)}~${clock(period.end)}</small></td>`;
+    }).join("")}</tr>`;
+  }).join("");
+}
+async function loadExams() {
+  try {
+    state.exams = await fetchJSON("./data/exams.json");
+  } catch (error) {
+    console.warn("[2-3] 시험 시간표를 불러오지 못했습니다.", error);
+    state.exams = null;
+  }
+  renderHero(); renderHomeTimetable(); renderTimetable(); renderDay();
+}
+
 /* ---------- 일과시간표: 지금 몇 교시인지 ---------- */
 // 그 날 일과표대로 수업하는지 (수업일이고 시험 날이 아님)
 function followsBell(date) {
@@ -417,8 +519,17 @@ function studentFormHTML() {
 function renderHomeTimetable() {
   const card = $("homeTimetable");
   if (!state.timetable) return;
-  const date = upcomingSchoolDay();
+  let date = upcomingSchoolDay();
+  // 시험 날은 시험이 끝나면 바로 다음 수업일을 보여 준다
+  if (date && date === todayISO() && examDay(date) && examOver(examDay(date))) {
+    date = shift(date, 1);
+    for (let i = 0; i < 21 && !isSchoolDay(date); i++) date = shift(date, 1);
+  }
   const link = '<a class="card-link" href="#timetable">전체 보기</a>';
+  if (date && examDay(date)) {
+    card.innerHTML = examTimetableHTML(date, link);
+    return;
+  }
   if (!date) {
     card.innerHTML = `<div class="card-head"><h2>시간표</h2>${link}</div><p class="placeholder">당분간 수업이 없어요. 푹 쉬어요!</p>`;
     return;
@@ -446,6 +557,7 @@ function renderTimetable() {
     return;
   }
   $("timetableTitle").textContent = `${table.grade}학년 ${table.class}반 시간표`;
+  renderExamPanel();
   const todayIndex = parseISO(todayISO()).getDay() - 1;
   const when = periodClock(todayISO());
   const today = index => index === todayIndex ? "col-today" : "";
@@ -568,12 +680,16 @@ function renderHero() {
   const today = todayISO();
   const date = fmt(today, { month: "long", day: "numeric", weekday: "long" });
   // 수업하는 날에는 칠판 큰 글씨가 "지금은 2교시 ○○", 아니면 날짜
-  const status = bellStatus();
+  const status = examStatus() || bellStatus();
   $("homeDay").textContent = date;
   $("homeDay").hidden = !status?.headline;
   $("homeHeadline").textContent = status?.headline || date;
   $("homeNext").textContent = status?.next || "";
   $("homeNext").hidden = !status?.next;
+  // 시험 전에는 첫 시험 날 볼 과목을 미리 적어 둔다
+  const upcomingExam = !examDay(today) && state.exams?.days.find(day => day.date > today && daysUntil(day.date) <= 7);
+  $("homeExam").hidden = !upcomingExam;
+  $("homeExam").innerHTML = upcomingExam ? `${esc(relativeDay(upcomingExam.date))} ${esc(state.exams.title)} 시작 <strong>${esc(examNames(upcomingExam))}</strong>` : "";
   const name = supervisorOf(today);
   $("homeSupervisor").hidden = !name;
   $("homeSupervisor").innerHTML = name ? `오늘 ${MY_GRADE}학년 자습 감독 <strong>${esc(name)}</strong> 선생님` : "";
@@ -731,6 +847,8 @@ function renderDay() {
     ...state.events.filter(item => item.date === date).map(item => `<div class="day-item"><span class="kind cal-label ${item.holiday ? "holiday" : "school"}">${item.holiday ? "쉬는 날" : "학교 일정"}</span><strong>${esc(item.title)}</strong></div>`),
     ...noticesOn(date).map(item => `<div class="day-item"><span class="kind cal-label notice">공지</span><strong>${esc(item.title || "제목 없음")}</strong><p>${esc(item.content || "")}</p></div>`)
   ];
+  const exam = examDay(date);
+  if (exam) items.push(`<div class="day-item"><span class="kind cal-label holiday">${esc(state.exams.title)} ${examDayNumber(date)}일차</span>${exam.periods.map(period => `<p>${period.period}교시 · ${clock(period.start)}~${clock(period.end)} · <strong>${esc(examLabel(period))}</strong></p>`).join("")}</div>`);
   const supervisor = supervisorOf(date);
   if (supervisor) items.push(`<div class="day-item"><span class="kind cal-label memo">자습 감독</span><strong>${esc(supervisor)}</strong></div>`);
   const todos = sortedTodos().filter(item => item.date === date);
@@ -1063,6 +1181,7 @@ function start() {
   loadMeals();
   loadTimetable();
   loadEvents();
+  loadExams();
   loadSupervisors();
   initFirebase();
 
