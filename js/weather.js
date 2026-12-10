@@ -141,7 +141,19 @@ function render() {
 }
 
 // 학교 와이파이 등에서 연결이 매달려 있으면 '불러오는 중'에 멈추므로 시간 제한을 둔다
-async function getJSON(url, ms) {
+// 날씨 서버가 가끔 한 번씩 응답 없이 매달리므로, 짧게 기다리고 자동으로 다시 요청한다
+async function getJSON(url, ms, tries = 3) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await getOnce(url, ms);
+    } catch (error) {
+      if (attempt >= tries) throw error;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+}
+
+async function getOnce(url, ms) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
@@ -157,18 +169,23 @@ let busy = null;
 function refresh(force) {
   if (!force && data && Date.now() - data.at < FRESH) return safeRender();
   busy ||= (async () => {
+    // 날씨가 오면 바로 보여 주고, 미세먼지는 따로 도착하는 대로 채운다
+    const airLater = getJSON(AIR, 6000, 2).catch(() => null); // 미세먼지가 안 돼도 날씨는 보여 준다
     try {
-      const [forecast, air] = await Promise.all([
-        getJSON(FORECAST, 12000),
-        getJSON(AIR, 8000).catch(() => null) // 미세먼지가 안 돼도 날씨는 보여 준다
-      ]);
+      const forecast = await getJSON(FORECAST, 6000, 4);
       if (!forecast?.current || !forecast?.hourly || !forecast?.daily) throw new Error("날씨 응답 형식이 달라요");
-      data = { at: Date.now(), forecast, air };
+      data = { at: Date.now(), forecast, air: data?.air ?? null };
       save(KEY, data);
     } catch (error) {
       console.warn("[2-3] 날씨를 불러오지 못했습니다. 저장해 둔 값을 씁니다.", error);
     }
     safeRender();
+    const air = await airLater;
+    if (air?.current && data) {
+      data.air = air;
+      save(KEY, data);
+      safeRender();
+    }
   })().finally(() => { busy = null; });
   return busy;
 }
