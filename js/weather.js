@@ -83,7 +83,8 @@ function render() {
   const line = $("homeWeatherLine");
   if (!data?.forecast) {
     line.hidden = true;
-    card.innerHTML = '<div class="card-head"><h2>날씨</h2></div><p class="placeholder">날씨를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</p>';
+    card.innerHTML = '<div class="card-head"><h2>날씨</h2></div><p class="placeholder">날씨를 불러오지 못했어요. 와이파이나 데이터를 확인해 주세요.</p><button type="button" class="button w-retry">다시 불러오기</button>';
+    card.querySelector(".w-retry").addEventListener("click", event => { event.target.disabled = true; event.target.textContent = "불러오는 중…"; refresh(true); });
     return;
   }
   const { forecast, air } = data;
@@ -139,29 +140,58 @@ function render() {
     <p class="source-note">Open-Meteo 예보 모델 값이라 기상청 발표와 조금 다를 수 있어요.</p>`;
 }
 
-async function refresh(force) {
-  if (!force && data && Date.now() - data.at < FRESH) return render();
+// 학교 와이파이 등에서 연결이 매달려 있으면 '불러오는 중'에 멈추므로 시간 제한을 둔다
+async function getJSON(url, ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
   try {
-    const [forecast, air] = await Promise.all([
-      fetch(FORECAST).then(response => { if (!response.ok) throw new Error(`날씨 HTTP ${response.status}`); return response.json(); }),
-      fetch(AIR).then(response => response.ok ? response.json() : null).catch(() => null) // 미세먼지가 안 돼도 날씨는 보여 준다
-    ]);
-    data = { at: Date.now(), forecast, air };
-    save(KEY, data);
-  } catch (error) {
-    console.warn("[2-3] 날씨를 불러오지 못했습니다. 저장해 둔 값을 씁니다.", error);
+    const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
   }
-  render();
+}
+
+let busy = null;
+function refresh(force) {
+  if (!force && data && Date.now() - data.at < FRESH) return safeRender();
+  busy ||= (async () => {
+    try {
+      const [forecast, air] = await Promise.all([
+        getJSON(FORECAST, 12000),
+        getJSON(AIR, 8000).catch(() => null) // 미세먼지가 안 돼도 날씨는 보여 준다
+      ]);
+      if (!forecast?.current || !forecast?.hourly || !forecast?.daily) throw new Error("날씨 응답 형식이 달라요");
+      data = { at: Date.now(), forecast, air };
+      save(KEY, data);
+    } catch (error) {
+      console.warn("[2-3] 날씨를 불러오지 못했습니다. 저장해 둔 값을 씁니다.", error);
+    }
+    safeRender();
+  })().finally(() => { busy = null; });
+  return busy;
+}
+
+function safeRender() {
+  try {
+    render();
+  } catch (error) {
+    console.error("[2-3] 날씨 표시 오류", error);
+    data = null; // 망가진 저장값은 버린다
+    save(KEY, null);
+    render();
+  }
 }
 
 export function setupWeather(options = {}) {
   if (options.dayNote) dayNote = options.dayNote;
   const saved = load(KEY, null);
   if (saved?.forecast) data = saved;
-  if (data) render(); // 받아 둔 값부터 바로 보여 주고 새로 받는다
+  if (data) safeRender(); // 받아 둔 값부터 바로 보여 주고 새로 받는다
   refresh(false);
   setInterval(() => { if (!document.hidden) refresh(false); }, 10 * 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(false); });
 }
 // 일정이 늦게 도착하면 외박 표시를 다시 그린다
-export function rerenderWeather() { if (data) render(); }
+export function rerenderWeather() { if (data) safeRender(); }

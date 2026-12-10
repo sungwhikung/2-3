@@ -19,8 +19,10 @@ self.addEventListener("fetch", event => {
   const cacheable = url.origin === self.location.origin || url.hostname === "cdn.jsdelivr.net";
   if (request.method !== "GET" || !cacheable) return;
 
+  // 브라우저 HTTP 캐시(깃허브 10분)에 묶여 옛 js를 받지 않도록 매번 서버에 확인한다
+  const fresh = request.mode === "navigate" ? request : new Request(request, { cache: "no-cache" });
   event.respondWith(
-    fetch(request)
+    fetch(fresh)
       .then(response => {
         if (response.ok) {
           const copy = response.clone();

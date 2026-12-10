@@ -1160,6 +1160,16 @@ function setupTheme() {
 
 /* ---------- 시작 ---------- */
 function start() {
+  // 날씨는 다른 기능이 고장 나도 따로 뜨도록 가장 먼저 시작한다
+  // 날짜별 예보에 외박·귀사·시험 날을 표시한다
+  try {
+    setupWeather({
+      dayNote: date => {
+        const titles = (state.events || []).filter(item => item.date === date).map(item => item.title).join(" ");
+        return /외박/.test(titles) ? "외박" : /귀사/.test(titles) ? "귀사" : examDay(date) ? "시험" : "";
+      }
+    });
+  } catch (error) { console.error("[2-3] 날씨 시작 오류", error); }
   window.addEventListener("hashchange", showPage);
   showPage();
   setupTheme();
@@ -1183,13 +1193,6 @@ function start() {
   loadTimetable();
   loadEvents();
   loadExams();
-  // 날씨 카드의 날짜별 예보에 외박·귀사·시험 날을 표시한다
-  setupWeather({
-    dayNote: date => {
-      const titles = state.events.filter(item => item.date === date).map(item => item.title).join(" ");
-      return /외박/.test(titles) ? "외박" : /귀사/.test(titles) ? "귀사" : examDay(date) ? "시험" : "";
-    }
-  });
   loadSupervisors();
   initFirebase();
 
