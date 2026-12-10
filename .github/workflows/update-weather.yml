@@ -1,0 +1,46 @@
+name: Update weather
+
+# 학교 와이파이에서 open-meteo.com 이 막혀도 날씨가 보이도록
+# 한 시간마다 날씨를 받아 data/weather.json 으로 사이트에 올린다
+on:
+  workflow_dispatch:
+  schedule:
+    # UTC 20~23시, 0~14시 = 한국 시간 오전 5시 ~ 밤 11시, 매시 17분
+    - cron: "17 20-23,0-14 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-weather
+  cancel-in-progress: false
+
+jobs:
+  update-weather:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Fetch weather
+        run: python scripts/fetch_weather.py
+
+      - name: Commit weather
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/weather.json
+          git diff --cached --quiet && { echo "No changes."; exit 0; }
+          git commit -m "Update weather"
+          # 급식 갱신 등 다른 작업이 먼저 올렸으면 그 위에 다시 올린다
+          for i in 1 2 3 4; do
+            git push && exit 0
+            sleep $((i * 5))
+            git pull --rebase origin main
+          done
+          exit 1

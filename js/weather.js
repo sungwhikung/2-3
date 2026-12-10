@@ -1,4 +1,6 @@
 /* 학교(논산) 날씨와 미세먼지 — Open-Meteo (무료, 키 없음)를 각자 브라우저에서 바로 부른다.
+   학교 와이파이처럼 open-meteo.com 이 막힌 곳을 위해 GitHub Actions 가 한 시간마다 받아 둔
+   data/weather.json 도 함께 읽어서, 둘 중 되는 쪽(더 최근 것)을 쓴다.
    마지막으로 받은 값은 이 기기에 저장해 두고 30분 동안 다시 쓰며, 인터넷이 안 될 때도 보여 준다. */
 import { $, esc, load, save } from "./util.js";
 
@@ -170,22 +172,31 @@ function refresh(force) {
   if (!force && data && Date.now() - data.at < FRESH) return safeRender();
   busy ||= (async () => {
     // 날씨가 오면 바로 보여 주고, 미세먼지는 따로 도착하는 대로 채운다
+    const valid = forecast => forecast?.current && forecast?.hourly && forecast?.daily;
+    // 학교 와이파이용: 사이트에 올려 둔 한 시간 단위 날씨 (같은 주소라 막히지 않는다)
+    const backup = getJSON(`./data/weather.json?t=${Date.now()}`, 8000, 2).then(file => {
+      if (!valid(file?.forecast) || (data && data.at >= file.at)) return;
+      data = { at: file.at, forecast: file.forecast, air: file.air?.current ? file.air : data?.air ?? null };
+      save(KEY, data);
+      safeRender();
+    }).catch(() => {});
     const airLater = getJSON(AIR, 6000, 2).catch(() => null); // 미세먼지가 안 돼도 날씨는 보여 준다
     try {
       const forecast = await getJSON(FORECAST, 6000, 4);
-      if (!forecast?.current || !forecast?.hourly || !forecast?.daily) throw new Error("날씨 응답 형식이 달라요");
+      if (!valid(forecast)) throw new Error("날씨 응답 형식이 달라요");
       data = { at: Date.now(), forecast, air: data?.air ?? null };
       save(KEY, data);
+      safeRender();
     } catch (error) {
-      console.warn("[2-3] 날씨를 불러오지 못했습니다. 저장해 둔 값을 씁니다.", error);
+      console.warn("[2-3] 날씨 서버에 바로 연결하지 못했습니다. 사이트에 받아 둔 날씨를 씁니다.", error);
     }
-    safeRender();
+    await backup;
     const air = await airLater;
     if (air?.current && data) {
       data.air = air;
       save(KEY, data);
-      safeRender();
     }
+    safeRender();
   })().finally(() => { busy = null; });
   return busy;
 }

@@ -46,7 +46,13 @@ jobs:
           git add data
           if ! git diff --cached --quiet; then
             git commit -m "Update school data"
-            git push
+            # 날씨 갱신이 먼저 올렸으면 그 위에 다시 올린다
+            for i in 1 2 3 4; do
+              git push && break
+              [ "$i" = 4 ] && exit 1
+              sleep $((i * 5))
+              git pull --rebase origin main
+            done
           else
             echo "No changes in school data."
           fi
