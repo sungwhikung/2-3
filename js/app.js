@@ -4,6 +4,7 @@ import { $, esc, load, save, toast } from "./util.js";
 import { setupTools, suggestClassSize } from "./tools.js";
 import { setupSeats } from "./seats.js";
 import { setupInstall } from "./install.js";
+import { setupWeather, rerenderWeather } from "./weather.js";
 
 const KST = "Asia/Seoul";
 const MEAL_NAMES = { 1: "아침", 2: "점심", 3: "저녁" };
@@ -656,7 +657,7 @@ async function loadEvents() {
   state.events = events.sort((a, b) => a.date.localeCompare(b.date));
   state.holidays = new Set(events.filter(item => item.holiday).map(item => item.date));
   // 쉬는 날·시험 날을 알게 됐으니 "지금 몇 교시" 표시도 다시 맞춘다
-  renderHero(); renderDdays(); renderUpcoming(); renderCalendar(); renderHomeTimetable(); renderTimetable();
+  renderHero(); renderDdays(); renderUpcoming(); renderCalendar(); renderHomeTimetable(); renderTimetable(); rerenderWeather();
 }
 async function loadSupervisors() {
   try {
@@ -1182,6 +1183,13 @@ function start() {
   loadTimetable();
   loadEvents();
   loadExams();
+  // 날씨 카드의 날짜별 예보에 외박·귀사·시험 날을 표시한다
+  setupWeather({
+    dayNote: date => {
+      const titles = state.events.filter(item => item.date === date).map(item => item.title).join(" ");
+      return /외박/.test(titles) ? "외박" : /귀사/.test(titles) ? "귀사" : examDay(date) ? "시험" : "";
+    }
+  });
   loadSupervisors();
   initFirebase();
 
