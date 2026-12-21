@@ -86,6 +86,7 @@ const clock = time => time.replace(/^0/, ""); // "08:40" → "8:40"
 /* ---------- 상태 ---------- */
 const state = {
   exams: null,           // data/exams.json (시험 시간표)
+  plan: null,            // data/plan.json (학년 일정표: 그 날 교시별 활동)
   meals: new Map(),      // 화면에 보이는 급식 (아래 둘을 합친 것)
   neisMeals: new Map(),  // data/meals.json (나이스)
   manualMeals: new Map(), // Firestore manualMeals (관리자가 직접 입력)
@@ -366,6 +367,84 @@ function upcomingSchoolDay() {
   for (let i = 0; i < 21; i++, date = shift(date, 1)) if (isSchoolDay(date)) return date;
   return null;
 }
+/* ---------- 학년 일정표 (data/plan.json) ---------- */
+// 창의융합주간처럼 시간표 대신 하는 활동, 외박·귀사 시각, 그 날 메모
+const planDay = date => state.plan?.days.find(day => day.date === date) || null;
+const planPeriod = (date, period) => planDay(date)?.periods?.find(item => item.from <= period && period <= item.to) || null;
+const periodRange = item => item.from === item.to ? `${item.from}교시` : `${item.from}~${item.to}교시`;
+const timeText = time => time.split("-").map(clock).join("~");
+// 그 날 실제로 하는 일과: 학년 일정표에 없는 교시(정상 수업이 아닌 날)와 외박 뒤 시간은 뺀다
+function bellFor(date) {
+  const day = planDay(date);
+  if (!day?.periods?.length && !day?.endsAt) return BELL;
+  const last = day.normal || !day.periods?.length ? Infinity : Math.max(...day.periods.map(item => item.to));
+  const ends = day.endsAt ? toMinutes(day.endsAt) : Infinity;
+  return BELL.filter(slot => (!slot.period || slot.period <= last) && toMinutes(slot.start) < ends);
+}
+// 시간표 대신 학년 일정으로 보여 줄 교시 줄: [{ from, to, text, place, regular }]
+function planRows(date) {
+  const day = planDay(date);
+  const [letter] = WEEKDAYS[(parseISO(date).getDay() + 6) % 7] || [];
+  const last = Math.max(state.timetable ? periodCount() : 0, ...day.periods.map(item => item.to));
+  const rows = [];
+  for (let period = 1; period <= last; period++) {
+    const item = planPeriod(date, period);
+    if (item) { if (item.from === period) rows.push(item); continue; }
+    if (!day.normal || !letter) continue;
+    const lesson = lessonAt(letter, period);
+    if (lesson) rows.push({ from: period, to: period, text: lesson.subject || lesson.open, place: lesson.teacher || "", regular: true, open: Boolean(lesson.open) });
+  }
+  return rows;
+}
+const planExtras = day => [
+  ...(day.times || []).map(item => `<li><time>${esc(timeText(item.time))}</time> ${esc(item.text)}${item.place ? ` <span class="muted">${esc(item.place)}</span>` : ""}</li>`),
+  ...(day.notes || []).map(note => `<li>${esc(note)}</li>`)
+].join("");
+function planTimetableHTML(date, link) {
+  const day = planDay(date);
+  const minutes = nowMinutes();
+  const live = date === todayISO() && followsBell(date);
+  const rows = planRows(date).map(item => {
+    const start = bellOf(item.from)?.start, end = bellOf(item.to)?.end;
+    const phase = live && start && end ? (minutes >= toMinutes(end) ? "past" : minutes >= toMinutes(start) ? "now" : "") : "";
+    const name = item.open ? `<span class="open">${esc(item.text)}</span>` : `<strong>${esc(item.text)}</strong>`;
+    const time = start && end ? `<span class="exam-time">${esc(periodRange(item))} · ${clock(start)}~${clock(end)}</span>` : "";
+    return `<li class="exam plan${item.regular ? " regular" : ""}${phase ? ` ${phase}` : ""}"${phase === "now" ? ' aria-current="time"' : ""}><span class="no">${item.from}</span><div class="exam-body"><p>${name}${item.place ? `<span class="teacher">${esc(item.place)}</span>` : ""}</p>${time}</div></li>`;
+  }).join("");
+  const extras = planExtras(day);
+  const title = `${daysUntil(date) <= 2 ? relativeDay(date) : shortDate(date)} ${day.normal ? "시간표" : "학년 일정"}`;
+  return `<div class="card-head"><h2>${esc(title)}</h2>${link}</div><ol class="period-list exam-list">${rows}</ol>${extras ? `<ul class="plan-notes">${extras}</ul>` : ""}`;
+}
+// 시간표 탭 위: 앞으로 2주 안에 시간표 대신 하는 날들
+function renderPlanPanel() {
+  const panel = $("planPanel");
+  const today = todayISO();
+  const days = (state.plan?.days || []).filter(day => day.periods?.length && day.date >= today && day.date <= shift(today, 13) && (!day.normal || day.date === today));
+  panel.hidden = !days.length || !state.timetable;
+  if (panel.hidden) return;
+  $("planTitle").textContent = state.plan.title;
+  $("planHint").textContent = `${state.plan.source} 기준 · ${state.plan.note}`;
+  $("planDays").innerHTML = days.map(day => `<section class="plan-day${day.date === today ? " today" : ""}"><h3>${esc(shortDate(day.date))}${day.date === today ? ' <span class="tag accent">오늘</span>' : ""}</h3><ol>${planRows(day.date).map(item => `<li><b>${esc(periodRange(item))}</b><span>${esc(item.text)}${item.place ? ` <small>${esc(item.place)}</small>` : ""}</span></li>`).join("")}</ol>${planExtras(day) ? `<ul class="plan-notes">${planExtras(day)}</ul>` : ""}</section>`).join("");
+}
+// 지금 하고 있는 행사(18:30-20:30 처럼 시간이 정해진 것)가 있으면 칠판 큰 글씨로
+function planStatus() {
+  const minutes = nowMinutes();
+  const item = (planDay(todayISO())?.times || []).find(entry => {
+    const [start, end] = entry.time.split("-");
+    return end && toMinutes(start) <= minutes && minutes < toMinutes(end);
+  });
+  return item ? { headline: `지금은 ${item.text}`, next: `${clock(item.time.split("-")[1])}에 끝나요${item.place ? ` · ${item.place}` : ""}` } : null;
+}
+// 칠판 한 줄: 오늘 남은 / 내일 있는 외박·귀사·행사 시각
+function planLine() {
+  const today = todayISO();
+  const minutes = nowMinutes();
+  const items = [today, shift(today, 1)].flatMap(date => (planDay(date)?.times || [])
+    .filter(item => date !== today || toMinutes(item.time.split("-")[0]) > minutes)
+    .map(item => `${date === today ? "오늘" : "내일"} ${timeText(item.time)} <strong>${esc(item.text)}</strong>`));
+  return items.slice(0, 2).join(" · ");
+}
+
 /* ---------- 시험 시간표 (data/exams.json) ---------- */
 const examDay = date => state.exams?.days.find(day => day.date === date) || null;
 const examDayNumber = date => state.exams.days.findIndex(day => day.date === date) + 1;
@@ -475,6 +554,9 @@ function followsBell(date) {
 // 일과표 한 칸의 이름. 교시에는 그 날 내 과목을 붙인다 (선택 과목을 아직 안 골랐으면 교시만)
 function slotName(slot, date) {
   if (!slot.period) return slot.label;
+  const planned = planPeriod(date, slot.period);
+  if (planned) return `${slot.period}교시 ${planned.text}`;
+  if (planDay(date)?.periods?.length && !planDay(date).normal) return `${slot.period}교시`;
   const day = parseISO(date).getDay();
   const lesson = day >= 1 && day <= 5 ? lessonAt(WEEKDAYS[day - 1][0], slot.period) : null;
   return lesson?.subject ? `${slot.period}교시 ${lesson.subject}` : `${slot.period}교시`;
@@ -484,10 +566,11 @@ function bellStatus() {
   const today = todayISO();
   if (!followsBell(today)) return null;
   const minutes = nowMinutes();
-  const now = BELL.find(slot => toMinutes(slot.start) <= minutes && minutes < toMinutes(slot.end));
-  const next = BELL.find(slot => toMinutes(slot.start) > minutes);
-  const first = BELL.find(slot => slot.period === 1);
-  if (minutes < toMinutes(BELL[0].start)) return { headline: null, next: `아침 식사는 ${clock(BELL[0].start)}부터, 1교시는 ${clock(first.start)}에 시작해요` };
+  const bell = bellFor(today);
+  const now = bell.find(slot => toMinutes(slot.start) <= minutes && minutes < toMinutes(slot.end));
+  const next = bell.find(slot => toMinutes(slot.start) > minutes);
+  const first = bell.find(slot => slot.period === 1) || bell.find(slot => slot.period);
+  if (first && minutes < toMinutes(BELL[0].start)) return { headline: null, next: `아침 식사는 ${clock(BELL[0].start)}부터, 1교시는 ${clock(first.start)}에 시작해요` };
   if (!now && !next) return null; // 오늘 일과가 모두 끝남
   const upcoming = next ? `다음은 ${slotName(next, today)}, ${clock(next.start)}에 시작해요` : "";
   if (!now) return { headline: "지금은 쉬는 시간", next: upcoming };
@@ -500,7 +583,7 @@ function periodClock(date) {
   const active = date === todayISO() && followsBell(date);
   const minutes = nowMinutes();
   return period => {
-    const slot = active && BELL.find(item => item.period === period);
+    const slot = active && bellFor(date).find(item => item.period === period);
     if (!slot) return "";
     if (minutes >= toMinutes(slot.end)) return "past";
     return minutes >= toMinutes(slot.start) ? "now" : "";
@@ -521,14 +604,21 @@ function renderHomeTimetable() {
   const card = $("homeTimetable");
   if (!state.timetable) return;
   let date = upcomingSchoolDay();
-  // 시험 날은 시험이 끝나면 바로 다음 수업일을 보여 준다
-  if (date && date === todayISO() && examDay(date) && examOver(examDay(date))) {
+  // 시험 날은 시험이 끝나면, 일찍 외박하는 날은 외박 시각이 지나면 바로 다음 수업일을 보여 준다
+  const leftEarly = date === todayISO() && planDay(date)?.endsAt && nowMinutes() >= toMinutes(planDay(date).endsAt);
+  if (date && date === todayISO() && (leftEarly || examDay(date) && examOver(examDay(date)))) {
     date = shift(date, 1);
     for (let i = 0; i < 21 && !isSchoolDay(date); i++) date = shift(date, 1);
+    if (!isSchoolDay(date)) date = null; // 3주 안에 수업일이 없음 (방학)
   }
   const link = '<a class="card-link" href="#timetable">전체 보기</a>';
   if (date && examDay(date)) {
     card.innerHTML = examTimetableHTML(date, link);
+    return;
+  }
+  if (date && planDay(date)?.periods?.length) {
+    card.innerHTML = planTimetableHTML(date, link);
+    if (!hasPicks() && planDay(date).normal) card.insertAdjacentHTML("beforeend", `<div class="hint">번호를 넣으면 ‘선택 A’ 같은 칸이 내 과목으로 바뀌어요.${studentFormHTML()}</div>`);
     return;
   }
   if (!date) {
@@ -559,6 +649,7 @@ function renderTimetable() {
   }
   $("timetableTitle").textContent = `${table.grade}학년 ${table.class}반 시간표`;
   renderExamPanel();
+  renderPlanPanel();
   const todayIndex = parseISO(todayISO()).getDay() - 1;
   const when = periodClock(todayISO());
   const today = index => index === todayIndex ? "col-today" : "";
@@ -645,8 +736,12 @@ function calendarEventsFor(json, known) {
   });
 }
 async function loadEvents() {
-  const [schedule, calendar] = await Promise.allSettled([fetchJSON("./data/schedule.json"), fetchJSON("./data/events.json")]);
+  const [schedule, calendar, plan] = await Promise.allSettled([fetchJSON("./data/schedule.json"), fetchJSON("./data/events.json"), fetchJSON("./data/plan.json")]);
   const events = schedule.status === "fulfilled" ? schedule.value.schedules.map(item => ({ date: item.date, title: item.title, holiday: Boolean(item.holiday) })) : [];
+  // 학년 일정표가 학교 캘린더보다 우리 학년에 맞으므로 같은 일정이면 이쪽을 남긴다
+  state.plan = plan.status === "fulfilled" ? plan.value : null;
+  if (plan.status === "rejected") console.warn("[2-3] 학년 일정표 로딩 실패:", plan.reason);
+  (state.plan?.days || []).forEach(day => (day.events || []).forEach(title => events.push({ date: day.date, title, holiday: false, plan: true })));
   if (calendar.status === "fulfilled") {
     const known = new Map(); // 날짜 → 나이스에 이미 있는 일정 이름들
     events.forEach(item => known.set(item.date, [...(known.get(item.date) || []), plainTitle(item.title)]));
@@ -681,7 +776,7 @@ function renderHero() {
   const today = todayISO();
   const date = fmt(today, { month: "long", day: "numeric", weekday: "long" });
   // 수업하는 날에는 칠판 큰 글씨가 "지금은 2교시 ○○", 아니면 날짜
-  const status = examStatus() || bellStatus();
+  const status = examStatus() || planStatus() || bellStatus();
   $("homeDay").textContent = date;
   $("homeDay").hidden = !status?.headline;
   $("homeHeadline").textContent = status?.headline || date;
@@ -691,6 +786,9 @@ function renderHero() {
   const upcomingExam = !examDay(today) && state.exams?.days.find(day => day.date > today && daysUntil(day.date) <= 7);
   $("homeExam").hidden = !upcomingExam;
   $("homeExam").innerHTML = upcomingExam ? `${esc(relativeDay(upcomingExam.date))} ${esc(state.exams.title)} 시작 <strong>${esc(examNames(upcomingExam))}</strong>` : "";
+  const plan = planLine();
+  $("homePlan").hidden = !plan;
+  $("homePlan").innerHTML = plan;
   const name = supervisorOf(today);
   $("homeSupervisor").hidden = !name;
   $("homeSupervisor").innerHTML = name ? `오늘 ${MY_GRADE}학년 자습 감독 <strong>${esc(name)}</strong> 선생님` : "";
@@ -848,6 +946,11 @@ function renderDay() {
     ...state.events.filter(item => item.date === date).map(item => `<div class="day-item"><span class="kind cal-label ${item.holiday ? "holiday" : "school"}">${item.holiday ? "쉬는 날" : "학교 일정"}</span><strong>${esc(item.title)}</strong></div>`),
     ...noticesOn(date).map(item => `<div class="day-item"><span class="kind cal-label notice">공지</span><strong>${esc(item.title || "제목 없음")}</strong><p>${esc(item.content || "")}</p></div>`)
   ];
+  const plan = planDay(date);
+  if (plan && (plan.periods?.length || plan.times?.length || plan.notes?.length)) {
+    const rows = plan.periods?.length ? planRows(date).filter(item => !item.regular).map(item => `<p>${esc(periodRange(item))} · <strong>${esc(item.text)}</strong>${item.place ? ` · ${esc(item.place)}` : ""}</p>`).join("") : "";
+    items.push(`<div class="day-item"><span class="kind cal-label school">${esc(state.plan.title)}</span>${rows}${planExtras(plan) ? `<ul class="plan-notes">${planExtras(plan)}</ul>` : ""}</div>`);
+  }
   const exam = examDay(date);
   if (exam) items.push(`<div class="day-item"><span class="kind cal-label holiday">${esc(state.exams.title)} ${examDayNumber(date)}일차</span>${exam.periods.map(period => `<p>${period.period}교시 · ${clock(period.start)}~${clock(period.end)} · <strong>${esc(examLabel(period))}</strong></p>`).join("")}</div>`);
   const supervisor = supervisorOf(date);

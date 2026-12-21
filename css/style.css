@@ -641,3 +641,23 @@ th.pick:hover strong { text-decoration: underline; text-underline-offset: 3px; }
   .w-dust { margin-left: 0; width: 100%; }
   .dust { flex: 1; }
 }
+
+/* ---------- 학년 일정표 (data/plan.json) ---------- */
+.board-timetable .period-list li.plan .no { font-size: 1.3rem; }
+.board-timetable .period-list li.plan.regular strong { color: var(--chalk-dim); }
+.board-timetable .plan-notes { max-width: 640px; margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; color: var(--chalk-dim); font-size: .9rem; }
+.board-timetable .plan-notes li::before { content: "· "; }
+.board-timetable .plan-notes time, .plan-notes time { font-weight: 700; color: var(--chalk-yellow); font-variant-numeric: tabular-nums; }
+.board-timetable .plan-notes .muted { color: var(--chalk-dim); }
+.plan-panel { margin: 0 0 20px; }
+.plan-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; }
+.plan-day { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.plan-day.today { border-color: var(--accent); background: var(--accent-soft); }
+.plan-day h3 { margin: 0 0 8px; font-size: 1rem; display: flex; align-items: center; gap: 6px; }
+.plan-day ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.plan-day ol > li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; font-size: .9rem; }
+.plan-day li b { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-day li small { color: var(--muted); }
+.plan-notes { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.plan-days .plan-notes time, .day-item .plan-notes time { color: var(--accent); }
+.plan-day .plan-notes li { display: block; }
